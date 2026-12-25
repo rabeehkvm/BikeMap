@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="BikeNav.App/BikeNav.App.csproj" />
+  <Project Path="BikeNav.Core/BikeNav.Core.csproj" />
+  <Project Path="BikeNav.Core.Tests/BikeNav.Core.Tests.csproj" />
+</Solution>

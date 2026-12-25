@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <SupportedOSPlatformVersion>17.0</SupportedOSPlatformVersion>
+    <IsBindingProject>true</IsBindingProject>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>true</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ObjcBindingApiDefinition Include="ApiDefinition.cs" />
+    <!-- Create this Xcode project once on a Mac. See SETUP.md, part 2. -->
+    <XcodeProject Include="native/NavBridge.xcodeproj"><SchemeName>NavBridge</SchemeName><ForceLoad>true</ForceLoad><SmartLink>true</SmartLink></XcodeProject>
+  </ItemGroup>
+</Project>

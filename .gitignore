@@ -1,0 +1,26 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+.idea/
+artifacts/
+
+# Android / Gradle
+.gradle/
+build/
+local.properties
+
+# Xcode
+xcuserdata/
+DerivedData/
+
+# Never commit keys or signing files
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+secrets.properties
+.env
+
+.DS_Store

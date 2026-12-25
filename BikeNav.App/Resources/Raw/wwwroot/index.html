@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Map</title>
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#14283a;color:#fff;font:16px/1.3 system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#map{position:fixed;inset:0}[hidden]{display:none!important}
+#card{position:fixed;top:10px;left:10px;right:10px;max-width:560px;margin:auto;background:#00605c;border-radius:18px;padding:12px 16px;display:flex;gap:16px;align-items:center}
+svg.a{width:56px;height:56px;flex:none}#dist{font-size:32px;font-weight:700;line-height:1.1}#road{font-size:19px;overflow-wrap:anywhere}
+#centre{position:fixed;right:12px;bottom:40px;font:600 16px system-ui;border:0;border-radius:24px;min-height:48px;padding:0 18px;background:#0b0f14;color:#fff}
+.me{width:44px;height:44px}
+</style></head><body>
+<div id="map"></div>
+<div id="card" hidden><svg class="a" viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path id="arrow"/></svg><div><div id="dist"></div><div id="road"></div></div></div>
+<button id="centre" hidden>Re-centre</button>
+<script src="maplibre-gl.js"></script>
+<script src="_framework/hybridwebview.js"></script>
+<script>
+{
+// Draws only. All navigation runs in C#, so it continues while the phone is locked.
+const $=id=>document.getElementById(id), tell=t=>window.HybridWebView?.SendRawMessage(t);
+const ICON={straight:'M24 42V8M12 20 24 8l12 12',left:'M36 42V20H10M20 10 10 20l10 10',right:'M12 42V20h26M28 10l10 10-10 10',
+ 'slight-left':'M30 42V26L14 10M14 24V10h14','slight-right':'M18 42V26l16-16M20 10h14v14','sharp-left':'M34 42V10L12 32M12 18v14h14','sharp-right':'M14 42V10l22 22M22 32h14V18',
+ uturn:'M34 42V18a10 10 0 0 0-20 0v16M6 26l8 8 8-8',roundabout:'M24 44V34M24 34a10 10 0 1 1 0-20 10 10 0 0 1 0 20M31 17l9-9M31 8h9v9',arrive:'M14 42V8M14 9h22l-6 8 6 8H14'};
+const line=c=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:c}}), none={type:'FeatureCollection',features:[]};
+const nice=m=>m>=1000?(m/1000).toFixed(1)+' km':Math.round(m/10)*10+' m';
+const map=new maplibregl.Map({container:'map',center:[76.0711,11.051],zoom:12,style:'https://tiles.openfreemap.org/styles/dark',attributionControl:{compact:true}});
+const el=document.createElement('div'); el.className='me';
+el.innerHTML='<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#2f6bff" fill-opacity=".3"/><path d="M22 6l11 29-11-7-11 7z" fill="#fff" stroke="#2f6bff" stroke-width="3" stroke-linejoin="round"/></svg>';
+const me=new maplibregl.Marker({element:el,rotationAlignment:'map',pitchAlignment:'map'}), flag=new maplibregl.Marker({color:'#ff3b30'});
+let follow=true, last=null, active=false;
+const camera=()=>{ if(follow&&last) map.easeTo({center:last.p,bearing:last.b,zoom:16.5,pitch:55,padding:{top:180,bottom:20,left:0,right:0},duration:900,easing:t=>t}) };
+const act={
+ route(m){ active=true; follow=true; map.getSource('route').setData(line(m.pts)); flag.setLngLat(m.pts.at(-1)).addTo(map); $('card').hidden=false; },
+ pos(m){ if(!active) return; last=m; me.setLngLat(m.p).setRotation(m.b).addTo(map); map.getSource('gap').setData(m.gap?line([m.p,m.gap]):none); camera();
+  const off=m.turn==='off-route', dx=off?(m.gap[0]-m.p[0])*Math.cos(m.p[1]*Math.PI/180):0;
+  $('arrow').setAttribute('d',ICON[m.turn]||ICON.straight);
+  $('arrow').parentNode.style.transform=off?`rotate(${Math.atan2(dx,m.gap[1]-m.p[1])*180/Math.PI-m.b}deg)`:'';
+  $('dist').textContent=m.turn==='arrive'&&m.m<20?'Arrived':nice(m.m);
+  $('road').textContent=m.turn==='roundabout'&&m.exit?`Exit ${m.exit}${m.road?', '+m.road:''}`:m.road; },
+ clear(){ active=false; last=null; for(const s of['route','gap']) map.getSource(s).setData(none); me.remove(); flag.remove(); $('card').hidden=$('centre').hidden=true;
+  map.easeTo({pitch:0,bearing:0,zoom:13,padding:{top:0,bottom:0,left:0,right:0}}); }
+};
+let queue=[]; const run=m=>act[m.k]?.(m);
+window.addEventListener('HybridWebViewMessageReceived',e=>{ const m=JSON.parse(e.detail.message); queue?queue.push(m):run(m) });
+function setup(){
+ const set=(i,k,v)=>map.getLayer(i)&&map.setPaintProperty(i,k,v);
+ set('background','background-color','#14283a');set('water','fill-color','#064a5c');set('waterway','line-color','#064a5c');set('building','fill-color','#1a3146');
+ set('landcover_wood','fill-opacity',0);set('landuse_residential','fill-opacity',0);set('highway_path','line-color','#35506a');set('highway_minor','line-color','#3f5f7e');
+ set('highway_major_casing','line-color','#0f2030');set('highway_major_inner','line-color','#6488ad');set('highway_major_subtle','line-color','#6488ad');set('highway_motorway_inner','line-color','#7d9fc4');
+ for(const l of map.getStyle().layers) if(l.type==='symbol'&&l.layout?.['text-field']){set(l.id,'text-color','#dbe7f2');set(l.id,'text-halo-color','#0d1b28')}
+ const add=(id,color,w,x={})=>{map.addSource(id,{type:'geojson',data:none});map.addLayer({id,type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':color,'line-width':w,...x}})};
+ add('route','#00e1ff',9); add('gap','#ffd27a',5,{'line-dasharray':[1,2]});
+ const q=queue; queue=null; q.forEach(run);
+}
+map.once('style.load',setup);
+$('centre').onclick=()=>{follow=true;$('centre').hidden=true;camera()};
+for(const ev of['dragstart','zoomstart','rotatestart']) map.on(ev,e=>{ if(e.originalEvent&&active){follow=false;$('centre').hidden=false} });
+// Press and hold to choose a destination (iPhones send no contextmenu event)
+let hold; const pick=at=>{ if(active) return; flag.setLngLat(at).addTo(map); tell(`pick:${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}`) };
+map.on('touchstart',e=>{ clearTimeout(hold); if(e.points.length===1) hold=setTimeout(()=>pick(e.lngLat),600) });
+for(const ev of['touchmove','touchend','touchcancel','movestart']) map.on(ev,()=>clearTimeout(hold));
+tell('ready');
+}
+</script></body></html>

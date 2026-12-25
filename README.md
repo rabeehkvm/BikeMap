@@ -12,13 +12,15 @@ Bike navigation app for Android and iPhone in .NET MAUI. It sends turn direction
 | `BikeNav.Core` (navigation logic) | Builds, all 21 tests pass |
 | `BikeNav.App` (MAUI app) | Not yet built or run on a phone |
 | Google bridges (Kotlin, Swift) | Not yet built, off by default |
-| ESP32 firmware | Not started |
+| `firmware` (ESP32-C3 round display) | Reader and screens tested on a PC. Not yet compiled for the chip |
 
 ## Start
 
     dotnet workload install maui
     dotnet run --project BikeNav.Core.Tests
     dotnet build BikeNav.App -t:Run -f net10.0-android
+
+Display wiring and firmware: [firmware/README.md](firmware/README.md).
 
 See [SETUP.md](SETUP.md) for iPhone, Google mode and the Bluetooth packet format.
 

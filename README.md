@@ -9,7 +9,7 @@ Bike navigation app for Android and iPhone in .NET MAUI. It sends turn direction
 
 | Part | State |
 |---|---|
-| `BikeNav.Core` (navigation logic) | Builds, all 14 tests pass |
+| `BikeNav.Core` (navigation logic) | Builds, all 21 tests pass |
 | `BikeNav.App` (MAUI app) | Not yet built or run on a phone |
 | Google bridges (Kotlin, Swift) | Not yet built, off by default |
 | ESP32 firmware | Not started |
@@ -25,4 +25,4 @@ See [SETUP.md](SETUP.md) for iPhone, Google mode and the Bluetooth packet format
 ## Third-party
 
 MapLibre GL JS is included in `BikeNav.App/Resources/Raw/wwwroot` under its own licence (`maplibre-LICENSE.txt`).
-Map data © OpenStreetMap contributors.
+Map and search data © OpenStreetMap contributors.

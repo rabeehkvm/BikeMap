@@ -82,6 +82,22 @@ Check("trip limit resets monthly", granted == 3 && trips.TryTake() && trips.Used
 var g = GoogleUpdate.Parse("""{"turn":"left","metres":120,"road":"NH966","remaining":4000,"seconds":610,"exit":null}""");
 Check("google update: " + g, g is { Turn: "left", Minutes: 10, Exit: null });
 Check("destination text", Destination.Parse("11.08, 76.08") is not null && Destination.Parse("abc") is null && Destination.Parse("NaN, 1") is null && Destination.Parse("99, 1") is null);
+
+// Place search: real Nominatim answer for "melmuri", shortened
+var melmuri = """[{"lat":"11.1798755","lon":"76.0176654","name":"Melmuri","display_name":"Melmuri, Pakkulam, Kondotty, Malappuram, Kerala, India"},{"lat":"11.0137141","lon":"76.0524205","name":"Melmuri","display_name":"Melmuri, Ponmala, Ernad, Malappuram, Kerala, India"},{"lat":"11.05","lon":"76.9","name":"","display_name":"12, Main Road, Kerala"}]""";
+var osm = new FakeServer(melmuri);
+var search = new PlaceSearch(new HttpClient(osm), "https://search.test/search", clock);
+var places = await search.FindAsync(" melmuri ", new GeoPoint(11.0418, 76.0801), "en");
+Check("nearest place first, with address", places[0] is { Name: "Melmuri", Address: "Ponmala, Ernad, Malappuram, Kerala, India", MetresAway: > 4000 and < 5000 });
+Check("place without a name", places[2] is { Name: "12", Address: "Main Road, Kerala" });
+Check("search url: " + osm.Urls[0], osm.Urls[0].Contains("q=melmuri&") && osm.Urls[0].Contains("viewbox=75.6,11.5,76.6,10.5"));
+await search.FindAsync("melmuri", new GeoPoint(11.0418, 76.0801), "en");
+Check("same search is cached", osm.Urls.Count == 1);
+async Task<string> SearchError(string q) { try { await search.FindAsync(q, null, "en"); return ""; } catch (NavException e) { return e.Message; } }
+Check("one request a second", (await SearchError("manjeri")).StartsWith("Wait") && osm.Urls.Count == 1);
+clock.Now += TimeSpan.FromSeconds(2);
+Check("works again after the wait", await SearchError("manjeri & co") == "" && osm.Urls[1].Contains("manjeri%20%26%20co"));
+Check("short text is refused", (await SearchError("ab")).StartsWith("Type"));
 Console.WriteLine(failed == 0 ? "All passed" : failed + " failed");
 return failed;
 
@@ -91,7 +107,7 @@ class FakeServer(string body) : HttpMessageHandler
     public HttpStatusCode Status = HttpStatusCode.OK;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken c)
     {
-        Urls.Add(r.RequestUri!.ToString());
+        Urls.Add(r.RequestUri!.AbsoluteUri);
         return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(body) });
     }
 }

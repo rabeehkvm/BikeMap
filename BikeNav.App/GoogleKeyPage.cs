@@ -14,12 +14,16 @@ public class GoogleKeyPage : ContentPage
     public GoogleKeyPage()
     {
         Title = "Create Google API";
+        BackgroundColor = Theme.Panel;
+        SafeAreaEdges = SafeAreaEdges.Container;
+        (_key.TextColor, _key.PlaceholderColor, _state.TextColor) = (Colors.White, Theme.Muted, Theme.Accent);
         var ios = DeviceInfo.Platform == DevicePlatform.iOS;
         var list = new VerticalStackLayout { Padding = 18, Spacing = 12 };
 
-        list.Add(new Label { Text = "Use your own free Google Maps", FontSize = 24, FontAttributes = FontAttributes.Bold });
+        list.Add(new Label { TextColor = Colors.White, Text = "Use your own free Google Maps", FontSize = 24, FontAttributes = FontAttributes.Bold });
         list.Add(new Label
         {
+            TextColor = Colors.White,
             Text = "You need a Google account and a payment card. Google gives free trips every month, " +
                    "then charges your card. The app stops at " + Config.GoogleTripsPerMonth + " trips a month on this phone.",
         });
@@ -39,16 +43,16 @@ public class GoogleKeyPage : ContentPage
 
         list.Add(Heading("6. Paste the key here"));
         list.Add(_key);
-        var save = new Button { Text = "Save key" };
-        var remove = new Button { Text = "Remove key", BackgroundColor = Colors.Transparent, TextColor = Colors.Red };
+        var save = new Button { Text = "Save key", BackgroundColor = Theme.Accent, TextColor = Colors.Black };
+        var remove = new Button { Text = "Remove key", BackgroundColor = Colors.Transparent, TextColor = Color.FromArgb("#FF8A80") };
         list.Add(save);
         list.Add(_state);
         list.Add(remove);
-        list.Add(new Label { Text = "The key stays in this phone's secure storage. Never share it: anyone who has it can spend on your card.", FontSize = 14 });
+        list.Add(new Label { TextColor = Colors.White, Text = "The key stays in this phone's secure storage. Never share it: anyone who has it can spend on your card.", FontSize = 14 });
         list.Add(Heading("Extra safety: lock the key to this app"));
-        list.Add(new Label { Text = "In step 4, under Application restrictions, choose " + (ios ? "iOS apps" : "Android apps") + " and enter:", FontSize = 14 });
-        list.Add(new Label { Text = AppIdentity.Text, FontSize = 14 });
-        var copy = new Button { Text = "Copy app details" };
+        list.Add(new Label { TextColor = Colors.White, Text = "In step 4, under Application restrictions, choose " + (ios ? "iOS apps" : "Android apps") + " and enter:", FontSize = 14 });
+        list.Add(new Label { TextColor = Colors.White, Text = AppIdentity.Text, FontSize = 14 });
+        var copy = new Button { Text = "Copy app details", BackgroundColor = Theme.Idle, TextColor = Colors.White };
         copy.Clicked += async (_, _) => { await Clipboard.Default.SetTextAsync(AppIdentity.Text); copy.Text = "Copied"; };
         list.Add(copy);
         Content = new ScrollView { Content = list };
@@ -73,13 +77,13 @@ public class GoogleKeyPage : ContentPage
         ? "No key saved."
         : $"Key saved. {KeyStore.Trips.Used} of {KeyStore.Trips.Limit} trips used this month. Google checks the key on your first trip.";
 
-    static Label Heading(string text) => new() { Text = text, FontSize = 18, FontAttributes = FontAttributes.Bold };
+    static Label Heading(string text) => new() { Text = text, TextColor = Colors.White, FontSize = 18, FontAttributes = FontAttributes.Bold };
 
     static void Step(VerticalStackLayout list, int number, string title, string text, string button, string url)
     {
         list.Add(Heading($"{number}. {title}"));
-        list.Add(new Label { Text = text });
-        var open = new Button { Text = button };
+        list.Add(new Label { TextColor = Colors.White, Text = text });
+        var open = new Button { Text = button, BackgroundColor = Theme.Idle, TextColor = Colors.White };
         open.Clicked += async (_, _) => await Browser.Default.OpenAsync(url, BrowserLaunchMode.External); // the user's own signed-in browser
         list.Add(open);
     }

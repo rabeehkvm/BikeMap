@@ -15,7 +15,13 @@
 3. Android: `dotnet build BikeNav.App -t:Run -f net10.0-android`
 4. iPhone (on the Mac): `dotnet build BikeNav.App -t:Run -f net10.0-ios`
 
-Press and hold on the map to choose a destination, or type latitude, longitude.
+Search for a place, press and hold on the map, or type latitude, longitude.
+
+> **Place search uses OpenStreetMap's public Nominatim server. Read its policy: https://operations.osmfoundation.org/policies/nominatim/**
+> One request a second for all your users together, no search-as-you-type, visible OpenStreetMap credit, and access can end at any time.
+> It is fine for testing. For a product, run your own server or use a paid provider: change `SearchUrl` in `Config.cs`.
+> Many small shops are not in OpenStreetMap, so press and hold on the map stays as the backup.
+
 Google Maps can be selected and a key saved, but it falls back to the free map until Part 2 is done.
 
 ## Part 2: Google mode
@@ -52,6 +58,7 @@ Google publishes no .NET package for its Navigation SDK, so two small bridges ca
 ## Before you sell it
 
 - Ask Google in writing whether your customers may use their own keys in your paid product.
+- Replace the public search server (see the note in Part 1).
 - Replace the public OSRM address in `Config.cs` with your own server.
 - Keep Google routes on the Google map only. The app already does.
 

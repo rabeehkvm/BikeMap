@@ -39,6 +39,7 @@ const act={
   $('arrow').parentNode.style.transform=off?`rotate(${Math.atan2(dx,m.gap[1]-m.p[1])*180/Math.PI-m.b}deg)`:'';
   $('dist').textContent=m.turn==='arrive'&&m.m<20?'Arrived':nice(m.m);
   $('road').textContent=m.turn==='roundabout'&&m.exit?`Exit ${m.exit}${m.road?', '+m.road:''}`:m.road; },
+ show(m){ if(active) return; flag.setLngLat(m.p).addTo(map); map.flyTo({center:m.p,zoom:15}); },
  clear(){ active=false; last=null; for(const s of['route','gap']) map.getSource(s).setData(none); me.remove(); flag.remove(); $('card').hidden=$('centre').hidden=true;
   map.easeTo({pitch:0,bearing:0,zoom:13,padding:{top:0,bottom:0,left:0,right:0}}); }
 };

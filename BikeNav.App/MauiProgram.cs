@@ -14,6 +14,8 @@ public static class MauiProgram
 
 public class App : Application
 {
+    public App() => UserAppTheme = AppTheme.Dark; // light status bar icons and dark system dialogs
+
     protected override Window CreateWindow(IActivationState? activationState) =>
-        new(new NavigationPage(new MainPage())) { Title = "Bike Navigation" };
+        new(new NavigationPage(new MainPage()) { BarBackgroundColor = Theme.Panel, BarTextColor = Colors.White }) { Title = "Bike Navigation" };
 }

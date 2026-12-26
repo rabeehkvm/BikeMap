@@ -2,24 +2,27 @@
 // The phone app does all navigation and writes one short JSON line per update.
 #include <Arduino.h>
 #include <NimBLEDevice.h>
+#include "Ancs.h"
 #include "Board.h"
 #include "Screen.h"
 
 // Must match Config.cs in the phone app
 static const char* SERVICE_UUID = "7a1c0001-5b0e-4c57-9d2a-3f6b8e2d1a10";
 static const char* WRITE_UUID = "7a1c0002-5b0e-4c57-9d2a-3f6b8e2d1a10";
-constexpr uint32_t STALE_MS = 10000, FORGET_MS = 60000;
+constexpr uint32_t STALE_MS = 10000, FORGET_MS = 60000, CALL_MS = 45000, ALERT_MS = 6000;
+constexpr int CLOSE_TURN_METRES = 200; // nearer than this, a call must not cover the turn
 
 struct Packet { uint16_t length; char data[256]; };
 
 static Display display;
 static LGFX_Sprite canvas(&display);
-static QueueHandle_t inbox; // Bluetooth runs in another task: it only stores the newest packet here
+static QueueHandle_t inbox, alertBox; // Bluetooth runs in another task: it only puts packets here
+static volatile uint16_t connectionId = 0;
 static volatile bool phoneConnected = false;
 
 struct Connection : NimBLEServerCallbacks {
-    void onConnect(NimBLEServer*, NimBLEConnInfo&) override { phoneConnected = true; }
-    void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int) override { phoneConnected = false; }
+    void onConnect(NimBLEServer*, NimBLEConnInfo& info) override { connectionId = info.getConnHandle(); phoneConnected = true; }
+    void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int) override { phoneConnected = false; ancsStop(); }
 } connection;
 
 struct Writes : NimBLECharacteristicCallbacks {
@@ -29,13 +32,15 @@ struct Writes : NimBLECharacteristicCallbacks {
         if (value.length() == 0 || value.length() > sizeof p.data) return;
         p.length = value.length();
         memcpy(p.data, value.data(), p.length);
-        xQueueOverwrite(inbox, &p);
+        xQueueSend(inbox, &p, 0); // if full, the next update comes a second later
     }
 } writes;
 
 static void startBluetooth() {
     NimBLEDevice::init("BikeMap");
     NimBLEDevice::setMTU(247);
+    NimBLEDevice::setSecurityAuth(true, false, true); // remember the iPhone after pairing
+    NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
     auto server = NimBLEDevice::createServer();
     server->setCallbacks(&connection, false); // static object, must not be deleted
     server->advertiseOnDisconnect(true);
@@ -70,7 +75,8 @@ static bool demoStep(NavMessage& m) {
 void setup() {
     Serial.begin(115200);
     pinMode(PIN_BUTTON, INPUT_PULLUP);
-    inbox = xQueueCreate(1, sizeof(Packet));
+    inbox = xQueueCreate(6, sizeof(Packet));
+    alertBox = xQueueCreate(4, sizeof(Alert));
     display.init();
     canvas.setColorDepth(8); // 58 KB instead of 115 KB, leaves room for Bluetooth
     if (!canvas.createSprite(240, 240)) {
@@ -78,6 +84,7 @@ void setup() {
         Serial.println("Out of memory");
         while (true) delay(1000);
     }
+    ancsBegin(alertBox);
     startBluetooth();
     Serial.printf("Ready. Free memory: %u\n", static_cast<unsigned>(ESP.getFreeHeap()));
 }
@@ -88,8 +95,27 @@ void loop() {
     static bool hasNav = false, demo = false, changed = true, wasStale = false, wasConnected = false, wasPressed = false;
     static uint32_t updated = 0, demoAt = 0;
 
-    if (xQueueReceive(inbox, &packet, pdMS_TO_TICKS(20)) == pdTRUE) {
-        if (parseNav(packet.data, packet.length, nav)) {
+    static Alert shown;
+    static uint32_t shownAt = 0;
+    Alert incoming;
+    bool isHello;
+    auto take = [&](const Alert& a) {
+        if (a.kind == AlertKind::End) {
+            if (shown.kind != AlertKind::Call || shown.id != a.id) return;
+            shown = {};
+        } else {
+            if (shown.kind == AlertKind::Call && a.kind != AlertKind::Call && a.kind != AlertKind::MissedCall) return; // a call comes first
+            shown = a;
+            shownAt = millis();
+        }
+        changed = true;
+    };
+
+    for (int wait = 20; xQueueReceive(inbox, &packet, pdMS_TO_TICKS(wait)) == pdTRUE; wait = 0) {
+        if (parseAlert(packet.data, packet.length, incoming, isHello)) {
+            if (isHello) ancsStart(connectionId);
+            else take(incoming);
+        } else if (parseNav(packet.data, packet.length, nav)) {
             hasNav = changed = true;
             demo = false;
             updated = millis();
@@ -98,18 +124,31 @@ void loop() {
         }
     }
 
+    while (xQueueReceive(alertBox, &incoming, 0) == pdTRUE) take(incoming);
+    if (shown.kind != AlertKind::None && millis() - shownAt > (shown.kind == AlertKind::Call ? CALL_MS : ALERT_MS)) { shown = {}; changed = true; }
+
     const bool pressed = digitalRead(PIN_BUTTON) == LOW;
     if (pressed && !wasPressed) { demo = true; demoAt = 0; }
     wasPressed = pressed;
     if (demo && (demoAt == 0 || millis() - demoAt > 2500)) {
         demoAt = millis();
         demo = hasNav = demoStep(nav);
+        if (nav.turn == "straight" || nav.turn == "roundabout") { // also show a sample message and a call near a turn
+            Alert sample;
+            sample.kind = nav.turn == "straight" ? AlertKind::Message : AlertKind::Call;
+            setText(sample, "Rashid", nav.turn == "straight" ? "WhatsApp" : "");
+            if (demo) take(sample);
+        } else shown = {};
         updated = millis();
         changed = true;
     }
 
     const bool connected = phoneConnected;
-    if (connected != wasConnected) { wasConnected = connected; changed = true; }
+    if (connected != wasConnected) {
+        wasConnected = connected;
+        changed = true;
+        if (!connected) shown = {}; // we can no longer hear that a call has ended
+    }
 
     // The app goes quiet when the trip is stopped. Never leave an old turn on the screen.
     const uint32_t age = millis() - updated;
@@ -119,7 +158,10 @@ void loop() {
 
     if (!changed) return;
     changed = false;
-    if (hasNav) drawNav(canvas, nav, stale);
+    const bool alert = shown.kind != AlertKind::None;
+    const bool closeTurn = hasNav && !stale && nav.metres < CLOSE_TURN_METRES && nav.turn != "arrive";
+    if (alert && !closeTurn) drawAlert(canvas, shown, hasNav && !stale ? &nav : nullptr);
+    else if (hasNav) drawNav(canvas, nav, stale, alert ? &shown : nullptr);
     else if (connected) drawStatus(canvas, "Connected", "Press Start in the app", "");
     else drawStatus(canvas, "BikeMap", "Open the app and tap", "Connect bike");
     canvas.pushSprite(0, 0);

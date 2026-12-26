@@ -98,6 +98,23 @@ Check("one request a second", (await SearchError("manjeri")).StartsWith("Wait") 
 clock.Now += TimeSpan.FromSeconds(2);
 Check("works again after the wait", await SearchError("manjeri & co") == "" && osm.Urls[1].Contains("manjeri%20%26%20co"));
 Check("short text is refused", (await SearchError("ab")).StartsWith("Type"));
+
+// Calls and messages
+var filter = new AlertFilter();
+Check("message", filter.Posted("a", "msg", "Rashid", "WhatsApp", false, false, 1) == new PhoneAlert(AlertKind.Message, "Rashid", "WhatsApp"));
+Check("same message posted again is ignored", filter.Posted("a", "msg", "Rashid", "WhatsApp", false, false, 1) is null);
+Check("next message from the same person", filter.Posted("a", "msg", "Rashid", "WhatsApp", false, false, 2) is not null);
+Check("summaries, music and navigation are ignored", filter.Posted("b", "msg", "3 chats", "WhatsApp", false, true, 1) is null
+    && filter.Posted("c", "transport", "Song", "Music", false, false, 1) is null && filter.Posted("d", "navigation", "200 m", "Maps", false, false, 1) is null
+    && filter.Posted("e", null, "Sale", "Shop", false, false, 1) is null);
+Check("call rings once", filter.Posted("p", "call", "Amma", "Phone", true, false, 1) is { Kind: AlertKind.Call, Name: "Amma" } && filter.Posted("p", "call", "Amma", "Phone", true, false, 1) is null);
+Check("answered call ends", filter.Posted("p", "call", "Amma", "Phone", false, false, 1) is { Kind: AlertKind.End } && filter.Removed("p") is null);
+Check("rejected call ends", filter.Posted("p", "call", "Amma", "Phone", true, false, 2) is not null && filter.Removed("p") is { Kind: AlertKind.End });
+Check("dialled call is ignored", filter.Posted("q", "call", "Amma", "Phone", false, false, 3) is null);
+var alertBytes = AlertPacket.Encode(new PhoneAlert(AlertKind.Message, string.Concat(Enumerable.Repeat("മലപ്പുറം\"", 30)), new string('W', 60)));
+var alertJson = JsonDocument.Parse(alertBytes).RootElement;
+Check($"alert packet is {alertBytes.Length} bytes and valid", alertBytes.Length <= 180 && alertJson.GetProperty("k").GetString() == "msg" && !alertJson.GetProperty("n").GetString()!.Contains('\uFFFD'));
+Check("end packet", Encoding.UTF8.GetString(AlertPacket.Encode(new PhoneAlert(AlertKind.End))) == "{\"k\":\"end\"}\n");
 Console.WriteLine(failed == 0 ? "All passed" : failed + " failed");
 return failed;
 

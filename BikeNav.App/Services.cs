@@ -33,20 +33,38 @@ public static class KeyStore
         new(n => Preferences.Default.Get(n, 0), (n, v) => Preferences.Default.Set(n, v), Config.GoogleTripsPerMonth);
 }
 
+/// <summary>
+/// Calls, messages and reminders. Android: read by our notification service. iPhone: the display
+/// reads them from iOS itself, because iOS does not let an app read other apps' notifications.
+/// </summary>
+public static partial class PhoneAlerts
+{
+    public static event Action<PhoneAlert>? Raised;
+    internal static void Raise(PhoneAlert? alert) { if (alert is not null) Raised?.Invoke(alert); }
+
+    /// <summary>Null on iPhone, where the app cannot check.</summary>
+    public static partial bool? IsAllowed { get; }
+    public static partial void OpenSettings();
+}
+
 /// <summary>Sends each update to the ESP32. Use from the main thread.</summary>
 public class BikeLink
 {
+    public static BikeLink Shared { get; } = new(); // one connection, even if Android recreates the page
+
     readonly IAdapter _adapter = CrossBluetoothLE.Current.Adapter;
     IDevice? _device;
     ICharacteristic? _write;
     NavUpdate? _waiting;
+    readonly Queue<byte[]> _alerts = new();
     bool _sending;
 
     public bool Connected => _write is not null;
     public event Action? Changed;
 
-    public BikeLink()
+    BikeLink()
     {
+        PhoneAlerts.Raised += a => MainThread.BeginInvokeOnMainThread(() => Send(a));
         _adapter.DeviceConnectionLost += (_, e) => Lost(e.Device);
         _adapter.DeviceDisconnected += (_, e) => Lost(e.Device);
     }
@@ -84,22 +102,46 @@ public class BikeLink
         var write = service is null ? null : await service.GetCharacteristicAsync(Config.BleWrite);
         if (write is null) throw new NavException("This display has different firmware.");
         write.WriteType = CharacteristicWriteType.WithResponse;
+        _alerts.Clear();
         _write = write;
+        if (DeviceInfo.Platform == DevicePlatform.iOS)
+        {
+            _alerts.Enqueue(AlertPacket.IPhoneHello);
+            Pump();
+        }
         Changed?.Invoke();
     }
 
+    void Send(PhoneAlert alert)
+    {
+        if (!Connected) return; // old alerts are of no use later
+        if (_alerts.Count > 5) _alerts.Dequeue();
+        _alerts.Enqueue(AlertPacket.Encode(alert));
+        Pump();
+    }
+
     /// <summary>Keeps only the newest update while Bluetooth is busy, so the display never lags.</summary>
-    public async void Send(NavUpdate update)
+    public void Send(NavUpdate update)
     {
         _waiting = update;
+        Pump();
+    }
+
+    async void Pump()
+    {
         if (_sending) return;
         _sending = true;
         try
         {
-            while (_waiting is { } next && _write is { } write)
+            while (_write is { } write)
             {
-                _waiting = null;
-                await write.WriteAsync(BikePacket.Encode(next));
+                if (_alerts.TryDequeue(out var alert)) await write.WriteAsync(alert);
+                else if (_waiting is { } next)
+                {
+                    _waiting = null;
+                    await write.WriteAsync(BikePacket.Encode(next));
+                }
+                else break;
             }
         }
         catch { } // the next GPS update tries again

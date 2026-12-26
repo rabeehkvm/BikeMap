@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <application android:allowBackup="false" android:icon="@mipmap/appicon" android:supportsRtl="true" />
+  <!-- Lets us show the names of common chat and mail apps -->
+  <queries>
+    <package android:name="com.whatsapp" />
+    <package android:name="com.whatsapp.w4b" />
+    <package android:name="com.google.android.apps.messaging" />
+    <package android:name="com.samsung.android.messaging" />
+    <package android:name="com.google.android.gm" />
+    <package android:name="com.google.android.calendar" />
+    <package android:name="org.telegram.messenger" />
+    <package android:name="com.instagram.android" />
+    <package android:name="com.facebook.orca" />
+  </queries>
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

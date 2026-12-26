@@ -4,6 +4,7 @@ using Android.Content.PM;
 using Android.Locations;
 using Android.OS;
 using Android.Runtime;
+using Android.Service.Notification;
 using AndroidX.Core.App;
 using BikeNav.Core;
 using Location = Android.Locations.Location;
@@ -82,6 +83,57 @@ public class NavLocationService : Service, ILocationListener
     public void OnProviderDisabled(string provider) { }
     public void OnProviderEnabled(string provider) { }
     public void OnStatusChanged(string? provider, [GeneratedEnum] Availability status, Bundle? extras) { }
+}
+
+public static partial class PhoneAlerts
+{
+    public static partial bool? IsAllowed
+    {
+        get
+        {
+            var c = Android.App.Application.Context;
+            return NotificationManagerCompat.GetEnabledListenerPackages(c).Contains(c.PackageName!);
+        }
+    }
+
+    public static partial void OpenSettings()
+    {
+        var open = new Intent(Android.Provider.Settings.ActionNotificationListenerSettings);
+        open.AddFlags(ActivityFlags.NewTask);
+        Android.App.Application.Context.StartActivity(open);
+    }
+}
+
+/// <summary>Android starts this by itself once the user has given notification access.</summary>
+[Service(Label = "BikeMap calls and messages", Permission = "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", Exported = true)]
+[IntentFilter(["android.service.notification.NotificationListenerService"])]
+public class PhoneAlertService : NotificationListenerService
+{
+    readonly AlertFilter _filter = new();
+
+    public override void OnNotificationPosted(StatusBarNotification? s)
+    {
+        if (s?.Notification is not { } n || s.Key is not { } key || s.PackageName == PackageName) return;
+        var type = n.Extras?.GetInt("android.callType", 0) ?? 0; // Android 12+: 1 incoming, 2 ongoing, 3 screening
+        var ringing = type == 0 ? n.FullScreenIntent is not null : type is 1 or 3;
+        PhoneAlerts.Raise(_filter.Posted(key, n.Category, n.Extras?.GetCharSequence(Notification.ExtraTitle)?.ToString(),
+            AppName(s.PackageName ?? ""), ringing, (n.Flags & NotificationFlags.GroupSummary) != 0, n.When));
+    }
+
+    public override void OnNotificationRemoved(StatusBarNotification? s)
+    {
+        if (s?.Key is { } key) PhoneAlerts.Raise(_filter.Removed(key));
+    }
+
+    string AppName(string package)
+    {
+        try
+        {
+            var info = PackageManager!.GetApplicationInfo(package, 0)!;
+            return PackageManager.GetApplicationLabel(info)?.ToString() ?? "";
+        }
+        catch (PackageManager.NameNotFoundException) { return ""; } // hidden from us: the display says "New message"
+    }
 }
 
 public static partial class AppIdentity

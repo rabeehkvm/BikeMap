@@ -52,6 +52,12 @@ public partial class LocationFeed
     }
 }
 
+public static partial class PhoneAlerts
+{
+    public static partial bool? IsAllowed => null;
+    public static partial void OpenSettings() { }
+}
+
 public static partial class AppIdentity
 {
     public static partial string Text => "Bundle ID: " + AppInfo.Current.PackageName;

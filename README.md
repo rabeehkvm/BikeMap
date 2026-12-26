@@ -1,6 +1,6 @@
 # BikeMap
 
-Bike navigation app for Android and iPhone in .NET MAUI. It sends turn directions over Bluetooth to a small ESP32 display on the handlebar.
+Bike navigation app for Android and iPhone in .NET MAUI. It sends turn directions over Bluetooth to a small ESP32 display on the handlebar, with calls, messages and reminders.
 
 - **Free map**: MapLibre, OpenStreetMap data and an OSRM route. No key needed.
 - **Google Maps**: Google Navigation SDK, using each customer's own API key.
@@ -9,7 +9,7 @@ Bike navigation app for Android and iPhone in .NET MAUI. It sends turn direction
 
 | Part | State |
 |---|---|
-| `BikeNav.Core` (navigation logic) | Builds, all 21 tests pass |
+| `BikeNav.Core` (navigation logic) | Builds, all 31 tests pass |
 | `BikeNav.App` (MAUI app) | Not yet built or run on a phone |
 | Google bridges (Kotlin, Swift) | Not yet built, off by default |
 | `firmware` (ESP32-C3 round display) | Reader and screens tested on a PC. Not yet compiled for the chip |

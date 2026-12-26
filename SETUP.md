@@ -70,3 +70,11 @@ One UTF-8 JSON line per update, at most 180 bytes, written to the characteristic
 
 t = turn, m = metres to it, r = road, d = metres left, e = minutes left, x = roundabout exit, b = heading (free map only).
 Turns: straight, left, right, slight-left, slight-right, sharp-left, sharp-right, uturn, roundabout, arrive, off-route.
+
+Calls and messages (Android only, the iPhone display reads these from iOS itself):
+
+    {"k":"msg","a":"WhatsApp","n":"Rashid"}
+
+k = call, missed, msg, remind, or end (call finished). n = name, a = app. The iPhone app sends `{"k":"ios"}` once after connecting.
+
+**Play Store:** notification access is a sensitive permission. The app shows the required explanation first, but you also need a privacy policy that says the same.

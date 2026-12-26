@@ -11,7 +11,7 @@ public class MainPage : ContentPage
     readonly FreeNavigator _free = new(Http, Config.OsrmUrl);
     readonly PlaceSearch _search = new(Http, Config.SearchUrl);
     readonly LocationFeed _gps = new();
-    readonly BikeLink _bike = new();
+    readonly BikeLink _bike = BikeLink.Shared;
 
     readonly ContentView _mapHolder = new();
     readonly HybridWebView _web = new() { HybridRoot = "wwwroot", DefaultFile = "index.html" };
@@ -20,6 +20,7 @@ public class MainPage : ContentPage
     readonly VerticalStackLayout _results = new() { Spacing = 6 };
     readonly Button _freeButton = new() { Text = "Free map" }, _googleButton = new() { Text = "Google Maps" };
     readonly Button _create = new() { Text = "Create Google API", BackgroundColor = Colors.Transparent, TextColor = Theme.Accent };
+    readonly Button _alerts = new() { Text = "Calls and messages", BackgroundColor = Colors.Transparent, TextColor = Theme.Accent };
     readonly Button _start = new() { Text = "Start" }, _bikeButton = new() { Text = "Connect bike" };
     readonly Button _stop = new() { Text = "Stop" };
     readonly Label _status = new() { TextColor = Colors.White, FontSize = 18, HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center };
@@ -46,7 +47,7 @@ public class MainPage : ContentPage
         _plan = new VerticalStackLayout
         {
             Spacing = 8,
-            Children = { Pair(_freeButton, _googleButton), _create, where, _results, Pair(_bikeButton, _start) },
+            Children = { Pair(_freeButton, _googleButton), Pair(_create, _alerts), where, _results, Pair(_bikeButton, _start) },
         };
         _live = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star)], Children = { _stop } };
         ((Grid)_live).Add(_status, 1);
@@ -64,6 +65,7 @@ public class MainPage : ContentPage
             if (await KeyStore.GetAsync() is null) await Navigation.PushAsync(new GoogleKeyPage());
         };
         _create.Clicked += async (_, _) => await Navigation.PushAsync(new GoogleKeyPage());
+        _alerts.Clicked += async (_, _) => await SetUpAlertsAsync();
         _find.Clicked += async (_, _) => await SearchAsync();
         _dest.Completed += async (_, _) => await SearchAsync();
         _dest.TextChanged += (_, _) => { if (!_settingText) _to = null; };
@@ -81,6 +83,28 @@ public class MainPage : ContentPage
         };
         Choose(_mode);
         ShowRunning(null);
+        ShowBike();
+    }
+
+    async Task SetUpAlertsAsync()
+    {
+        if (PhoneAlerts.IsAllowed is not { } allowed)
+        {
+            await DisplayAlertAsync("Calls and messages",
+                "1. Connect the bike.\n2. Tap Pair when the iPhone asks.\n3. Tap Allow for notifications.\n\n" +
+                "If you missed it: Settings, Bluetooth, tap the i next to BikeMap, then turn on Share System Notifications.", "OK");
+            return;
+        }
+        if (allowed)
+        {
+            if (await DisplayAlertAsync("Calls and messages", "Calls, messages and reminders are on.", "Change", "OK")) PhoneAlerts.OpenSettings();
+            return;
+        }
+        // Google Play requires this explanation before the settings page opens
+        if (await DisplayAlertAsync("Show calls and messages on your bike?",
+                "BikeMap needs notification access. It reads who is calling or writing and the app's name, also while BikeMap is closed, " +
+                "and sends that by Bluetooth to your bike display. It does not use the message text, and nothing is saved or sent to the internet.",
+                "Continue", "Not now")) PhoneAlerts.OpenSettings();
     }
 
     static HttpClient CreateHttp()

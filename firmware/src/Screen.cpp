@@ -5,7 +5,7 @@
 #include <cstring>
 
 namespace {
-constexpr uint32_t BLACK = 0x000000u, WHITE = 0xFFFFFFu, CYAN = 0x00D8F5u, GREY = 0xB6B6AAu, DIM = 0x242455u, AMBER = 0xFFC24Au, GREEN = 0x5FE08Au;
+constexpr uint32_t BLACK = 0x000000u, WHITE = 0xFFFFFFu, CYAN = 0x00D8F5u, GREY = 0xB6B6AAu, DIM = 0x242455u, AMBER = 0xFFC24Au, GREEN = 0x5FE08Au, RED = 0xFF5A4Au;
 
 struct Point { int8_t x, y; };
 struct Icon { const char* name; Point line[4]; int lineCount; Point head[3]; };
@@ -93,6 +93,15 @@ std::string numberFirst(const std::string& road) {
     return road.substr(at + 1) + " " + road.substr(0, at);
 }
 
+uint32_t alertColour(const Alert& a) { return a.kind == AlertKind::Call ? GREEN : a.kind == AlertKind::MissedCall ? RED : a.kind == AlertKind::Reminder ? AMBER : CYAN; }
+
+std::string alertTitle(const Alert& a) {
+    if (a.kind == AlertKind::Call) return "Incoming call";
+    if (a.kind == AlertKind::MissedCall) return "Missed call";
+    if (a.kind == AlertKind::Reminder) return "Reminder";
+    return *a.app ? a.app : "New message";
+}
+
 void prepare(LGFX_Sprite& s) {
     s.fillScreen(BLACK);
     s.setTextDatum(lgfx::middle_center);
@@ -106,7 +115,7 @@ std::string distanceText(int metres) {
     return t;
 }
 
-void drawNav(LGFX_Sprite& s, const NavMessage& m, bool stale) {
+void drawNav(LGFX_Sprite& s, const NavMessage& m, bool stale, const Alert* banner) {
     prepare(s);
     const bool off = m.turn == "off-route", arrived = m.turn == "arrive" && m.metres < 20;
     const uint32_t main = stale ? GREY : off ? AMBER : arrived ? GREEN : CYAN;
@@ -123,6 +132,13 @@ void drawNav(LGFX_Sprite& s, const NavMessage& m, bool stale) {
 
     s.setFont(&fonts::FreeSansBold9pt7b);
     s.setTextColor(stale ? AMBER : WHITE);
+    if (banner) {
+        s.setTextColor(alertColour(*banner));
+        s.drawString(fit(s, alertTitle(*banner), ROW1, nullptr).c_str(), 120, 177);
+        s.setTextColor(WHITE);
+        s.drawString(fit(s, banner->name, ROW2, nullptr).c_str(), 120, 196);
+        return;
+    }
     std::string rest;
     const auto road = stale ? std::string("No update from phone") : off ? std::string("to the route") : m.road;
     const auto shown = s.textWidth(road.c_str()) > ROW1 ? numberFirst(road) : road;
@@ -134,6 +150,44 @@ void drawNav(LGFX_Sprite& s, const NavMessage& m, bool stale) {
         char t[32];
         snprintf(t, sizeof t, "%d min  %s", std::max(1, m.minutes), distanceText(m.remaining).c_str());
         s.drawString(t, 120, 215);
+    }
+}
+
+void drawAlert(LGFX_Sprite& s, const Alert& a, const NavMessage* next) {
+    prepare(s);
+    const auto c = alertColour(a);
+    s.fillArc(119, 119, 113, 118, 0, 360, a.kind == AlertKind::Call ? c : DIM);
+
+    if (a.kind == AlertKind::Call || a.kind == AlertKind::MissedCall) { // handset
+        s.fillArc(146, 34, 44, 57, 95, 175, c);
+        s.drawWideLine(98, 38, 103, 46, 9, c);
+        s.drawWideLine(134, 74, 142, 79, 9, c);
+    } else if (a.kind == AlertKind::Reminder) { // clock
+        s.fillArc(120, 60, 25, 31, 0, 360, c);
+        s.drawWideLine(120, 60, 120, 44, 2.5f, c);
+        s.drawWideLine(120, 60, 131, 66, 2.5f, c);
+    } else { // envelope
+        s.fillRoundRect(84, 36, 72, 50, 7, c);
+        s.drawWideLine(89, 42, 120, 65, 2, BLACK);
+        s.drawWideLine(151, 42, 120, 65, 2, BLACK);
+    }
+
+    s.setFont(&fonts::FreeSansBold9pt7b);
+    s.setTextColor(c);
+    s.drawString(fit(s, alertTitle(a), 200, nullptr).c_str(), 120, 108);
+
+    s.setTextColor(WHITE);
+    s.setFont(&fonts::FreeSansBold18pt7b);
+    std::string name = a.name, rest;
+    if (s.textWidth(name.c_str()) > 208) s.setFont(&fonts::FreeSansBold12pt7b);
+    const auto first = fit(s, name, 208, &rest);
+    s.drawString(first.c_str(), 120, 138);
+    if (!rest.empty()) s.drawString(fit(s, rest, 190, nullptr).c_str(), 120, 163);
+
+    if (next) {
+        s.setFont(&fonts::FreeSans9pt7b);
+        s.setTextColor(GREY);
+        s.drawString(("Turn in " + distanceText(next->metres)).c_str(), 120, 198);
     }
 }
 
